@@ -107,6 +107,101 @@ Example IP addressing plan:
 8. Sudo policies restrict administrative commands.
 9. Verification tasks check the resulting configuration.
 
+### 4.4 Detailed System Architecture Diagram
+
+The following diagram illustrates the complete four-node architecture, including centralized Ansible automation, departmental managed servers and read-only NFS-based data sharing.
+
+```mermaid
+flowchart TB
+    ADMIN["System Administrator"]
+
+    subgraph CONTROL["VM 1 — Ansible Control Node"]
+        C["Ansible Controller<br/>RHEL 9"]
+        INV["Inventory & YAML Variables"]
+        PLAY["Ansible Playbooks & Roles"]
+        SSH["SSH Automation"]
+        C --> INV
+        C --> PLAY
+        INV --> SSH
+        PLAY --> SSH
+    end
+
+    subgraph MANAGED["Three Managed RHEL 9 Servers"]
+        subgraph FIN["VM 2 — FINANCE SERVER"]
+            F["Finance Department"]
+            FD["/srv/finance"]
+            FG["finance group"]
+            F --> FD
+            F --> FG
+        end
+
+        subgraph HR["VM 3 — HR SERVER"]
+            H["HR Department"]
+            HD["/srv/hr"]
+            HG["hr group"]
+            H --> HD
+            H --> HG
+        end
+
+        subgraph IT["VM 4 — IT SERVER"]
+            I["IT Department"]
+            ID["/srv/it"]
+            IG["it group"]
+            SUDO["Restricted Sudo Policy"]
+            I --> ID
+            I --> IG
+            I --> SUDO
+        end
+    end
+
+    ADMIN --> C
+
+    SSH -->|"SSH / Ansible"| F
+    SSH -->|"SSH / Ansible"| H
+    SSH -->|"SSH / Ansible"| I
+
+    FD -->|"NFS Read Only"| H
+    FD -->|"NFS Read Only"| I
+    HD -->|"NFS Read Only"| I
+
+    ACL["Linux ACL Enforcement"]
+    SEC["Security Verification<br/>Access Tests · Sudo · Idempotence"]
+
+    ACL -.-> FD
+    ACL -.-> HD
+    ACL -.-> ID
+
+    F --> SEC
+    H --> SEC
+    I --> SEC
+
+    classDef controller fill:#17365D,color:#fff,stroke:#0D2440
+    classDef finance fill:#176B38,color:#fff,stroke:#104A27
+    classDef hr fill:#245D9B,color:#fff,stroke:#173E69
+    classDef it fill:#A9470B,color:#fff,stroke:#713006
+    classDef security fill:#6B3FA0,color:#fff,stroke:#45246D
+
+    class C,INV,PLAY,SSH controller
+    class F,FD,FG finance
+    class H,HD,HG hr
+    class I,ID,IG,SUDO it
+    class ACL,SEC security
+```
+
+**Diagram Explanation:**
+
+1. The administrator manages all three departmental servers from the Ansible Controller.
+2. Ansible connects to Finance, HR and IT through SSH.
+3. Each managed server maintains its own departmental users, groups and directories.
+4. NFS provides authorized read-only access to Finance data for HR and IT, and HR data for IT.
+5. Linux ACL enforces departmental file access.
+6. The IT server applies restricted sudo privileges.
+7. Security verification checks access permissions and administrative restrictions.
+
+**Network:** All four virtual machines communicate through VMware NAT (VMnet8). Replace the illustrative IP addresses in the network documentation with actual VM addresses.
+
+**Note:** This is the proposed architecture. NFS exports, mounts, ACLs and automation must be implemented and tested before describing them as operational.
+
 ---
 
 ## 5. Departmental Access Control Policy
