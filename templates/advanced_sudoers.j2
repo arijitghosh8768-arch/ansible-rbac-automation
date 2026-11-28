@@ -1,0 +1,13 @@
+# /etc/sudoers.d/it_admin_restricted
+# Jinja2 Generated Template - Enterprise Role-Based Access Control
+
+# Aliases for Restricted IT Administrative Commands
+Cmnd_Alias SERVICE_MGT = /bin/systemctl restart *, /bin/systemctl status *, /bin/systemctl reload *
+Cmnd_Alias LOG_VIEW = /bin/journalctl, /bin/cat /var/log/*, /bin/tail -n * /var/log/*
+Cmnd_Alias USER_AUDIT = /usr/sbin/visudo -c, /usr/bin/id, /usr/bin/who
+
+# Restrict IT Administrators group to maintenance commands only (No arbitrary bash / root shells)
+%it_admin ALL=(ALL) SERVICE_MGT, LOG_VIEW, USER_AUDIT
+
+# Prevent direct shell escaping
+%it_admin ALL=(ALL) !/bin/su, !/bin/bash, !/bin/sh

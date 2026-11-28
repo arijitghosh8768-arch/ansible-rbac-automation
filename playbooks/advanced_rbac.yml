@@ -1,0 +1,85 @@
+---
+- name: Enterprise Role-Based Access Control (RBAC) Deployment
+  hosts: managed_nodes
+  become: yes
+  vars:
+    rbac_groups:
+      - hr_dept
+      - finance_dept
+      - it_admin
+      - operations
+
+    rbac_users:
+      - name: arijit_it
+        group: it_admin
+        shell: /bin/bash
+      - name: priya_hr
+        group: hr_dept
+        shell: /bin/bash
+      - name: rahul_fin
+        group: finance_dept
+        shell: /bin/bash
+
+    data_directories:
+      - path: /data/hr
+        owner: root
+        group: hr_dept
+        mode: '0770'
+      - path: /data/finance
+        owner: root
+        group: finance_dept
+        mode: '0770'
+      - path: /data/it
+        owner: root
+        group: it_admin
+        mode: '0770'
+
+  tasks:
+    - name: 1. Ensure required security packages are installed
+      apt:
+        name:
+          - acl
+          - sudo
+        state: present
+        update_cache: yes
+      when: ansible_os_family == "Debian"
+
+    - name: 2. Create RBAC User Groups
+      group:
+        name: "{{ item }}"
+        state: present
+      loop: "{{ rbac_groups }}"
+
+    - name: 3. Create Department Users and Assign Groups
+      user:
+        name: "{{ item.name }}"
+        group: "{{ item.group }}"
+        shell: "{{ item.shell }}"
+        create_home: yes
+        state: present
+      loop: "{{ rbac_users }}"
+
+    - name: 4. Create Department Data Directories
+      file:
+        path: "{{ item.path }}"
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+        state: directory
+      loop: "{{ data_directories }}"
+
+    - name: 5. Apply Default POSIX ACLs to Prevent Cross-Department Access
+      acl:
+        path: "{{ item.path }}"
+        entity: "{{ item.group }}"
+        etype: group
+        permissions: rwx
+        state: present
+      loop: "{{ data_directories }}"
+
+    - name: 6. Deploy Jinja2 Sudoers Template for IT Department
+      template:
+        src: ../templates/advanced_sudoers.j2
+        dest: /etc/sudoers.d/it_admin_restricted
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'

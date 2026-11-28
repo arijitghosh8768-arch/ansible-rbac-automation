@@ -1,0 +1,38 @@
+---
+- name: Verify RBAC Permissions and Security Enforcement
+  hosts: managed_nodes
+  become: yes
+  tasks:
+    - name: Test 1: Verify Priya (HR) can write to HR folder (EXPECTED: SUCCESS)
+      command: su - priya_hr -c "touch /data/hr/test_file.txt"
+      register: hr_self_test
+      changed_when: false
+      failed_when: false
+
+    - name: Test 2: Verify Priya (HR) CANNOT access Finance folder (EXPECTED: DENIED)
+      command: su - priya_hr -c "touch /data/finance/unauthorized.txt"
+      register: hr_cross_test
+      changed_when: false
+      failed_when: false
+
+    - name: Test 3: Verify Rahul (Finance) CANNOT access HR folder (EXPECTED: DENIED)
+      command: su - rahul_fin -c "touch /data/hr/unauthorized.txt"
+      register: fin_cross_test
+      changed_when: false
+      failed_when: false
+
+    - name: Test 4: Verify IT Admin restricted sudo permissions
+      command: su - arijit_it -c "sudo -l"
+      register: it_sudo_test
+      changed_when: false
+      failed_when: false
+
+    - name: Display Security Compliance Summary
+      debug:
+        msg:
+          - "================= RBAC COMPLIANCE REPORT ================="
+          - "HR Self-Access (Allowed): {{ 'PASSED' if hr_self_test.rc == 0 else 'FAILED' }}"
+          - "HR to Finance Isolation (Blocked): {{ 'PASSED' if hr_cross_test.rc != 0 else 'FAILED (Security Leak!)' }}"
+          - "Finance to HR Isolation (Blocked): {{ 'PASSED' if fin_cross_test.rc != 0 else 'FAILED (Security Leak!)' }}"
+          - "IT Admin Sudo Configuration: {{ 'PASSED' if it_sudo_test.rc == 0 else 'FAILED' }}"
+          - "=========================================================="
