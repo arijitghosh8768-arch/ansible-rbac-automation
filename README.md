@@ -109,16 +109,16 @@ Example IP addressing plan:
 
 ### 4.4 Detailed System Architecture Diagram
 
-The following diagram illustrates the complete four-node architecture, including centralized Ansible automation, departmental managed servers and read-only NFS-based data sharing.
+The following diagram illustrates the complete four-node architecture, highlighting centralized security controls, departmental managed server infrastructure, Ansible SSH automation flow, POSIX ACLs, NFS data sharing, and security audit verification.
 
 ```mermaid
 flowchart TB
     ADMIN["System Administrator"]
 
-    subgraph CONTROL["VM 1 — Ansible Control Node"]
+    subgraph CONTROL["VM 1 — ANSIBLE CONTROL NODE"]
         C["Ansible Controller<br/>RHEL 9"]
-        INV["Inventory & YAML Variables"]
-        PLAY["Ansible Playbooks & Roles"]
+        INV["Inventory & Group Variables"]
+        PLAY["Playbooks & Ansible Roles"]
         SSH["SSH Automation"]
         C --> INV
         C --> PLAY
@@ -126,81 +126,92 @@ flowchart TB
         PLAY --> SSH
     end
 
-    subgraph MANAGED["Three Managed RHEL 9 Servers"]
+    subgraph MANAGED["MANAGED SERVER INFRASTRUCTURE — RHEL 9"]
         subgraph FIN["VM 2 — FINANCE SERVER"]
-            F["Finance Department"]
-            FD["/srv/finance"]
+            FU["Finance Users"]
             FG["finance group"]
-            F --> FD
-            F --> FG
+            FD["/srv/finance<br/><b>Finance: Read / Write</b>"]
+            FU --> FG
+            FG --> FD
         end
 
         subgraph HR["VM 3 — HR SERVER"]
-            H["HR Department"]
-            HD["/srv/hr"]
+            HU["HR Users"]
             HG["hr group"]
-            H --> HD
-            H --> HG
+            HD["/srv/hr<br/><b>HR: Read / Write</b>"]
+            HU --> HG
+            HG --> HD
         end
 
         subgraph IT["VM 4 — IT SERVER"]
-            I["IT Department"]
-            ID["/srv/it"]
+            IU["IT Users"]
             IG["it group"]
-            SUDO["Restricted Sudo Policy"]
-            I --> ID
-            I --> IG
-            I --> SUDO
+            ID["/srv/it<br/><b>IT: Read / Write</b>"]
+            SUDO["Restricted Sudo<br/>Approved Commands Only"]
+            IU --> IG
+            IG --> ID
+            IU --> SUDO
         end
     end
 
+    subgraph SEC_LAYER["CENTRALIZED SECURITY & ACCESS CONTROL"]
+        ACL["Linux Permissions & POSIX ACLs"]
+        RBAC["Department-Based RBAC"]
+        NFS_POL["NFS Export & Mount Restrictions"]
+        AUDIT["Security Audit & Access Verification"]
+    end
+
+    RES["Verified Access Policies<br/>Least Privilege · Controlled Access · Idempotence"]
+
     ADMIN --> C
 
-    SSH -->|"SSH / Ansible"| F
-    SSH -->|"SSH / Ansible"| H
-    SSH -->|"SSH / Ansible"| I
+    SSH -->|"SSH / Ansible"| FIN
+    SSH -->|"SSH / Ansible"| HR
+    SSH -->|"SSH / Ansible"| IT
 
-    FD -->|"NFS Read Only"| H
-    FD -->|"NFS Read Only"| I
-    HD -->|"NFS Read Only"| I
+    FD -->|"NFS — Read Only"| HR
+    FD -->|"NFS — Read Only"| IT
+    HD -->|"NFS — Read Only"| IT
 
-    ACL["Linux ACL Enforcement"]
-    SEC["Security Verification<br/>Access Tests · Sudo · Idempotence"]
+    SEC_LAYER -.-> MANAGED
+    MANAGED --> AUDIT
+    AUDIT --> RES
 
-    ACL -.-> FD
-    ACL -.-> HD
-    ACL -.-> ID
-
-    F --> SEC
-    H --> SEC
-    I --> SEC
-
-    classDef controller fill:#17365D,color:#fff,stroke:#0D2440
-    classDef finance fill:#176B38,color:#fff,stroke:#104A27
-    classDef hr fill:#245D9B,color:#fff,stroke:#173E69
-    classDef it fill:#A9470B,color:#fff,stroke:#713006
-    classDef security fill:#6B3FA0,color:#fff,stroke:#45246D
+    classDef controller fill:#DBEAFE,stroke:#2563EB,color:#172554,stroke-width:2px
+    classDef finance fill:#DCFCE7,stroke:#16A34A,color:#14532D,stroke-width:2px
+    classDef hr fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px
+    classDef it fill:#F3E8FF,stroke:#9333EA,color:#581C87,stroke-width:2px
+    classDef security fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D,stroke-width:2px
+    classDef result fill:#CCFBF1,stroke:#0F766E,color:#134E4A,stroke-width:2px
 
     class C,INV,PLAY,SSH controller
-    class F,FD,FG finance
-    class H,HD,HG hr
-    class I,ID,IG,SUDO it
-    class ACL,SEC security
+    class FU,FG,FD finance
+    class HU,HG,HD hr
+    class IU,IG,ID,SUDO it
+    class ACL,RBAC,NFS_POL,AUDIT security
+    class RES result
 ```
 
-**Diagram Explanation:**
+#### Data Access Flow Matrix
 
-1. The administrator manages all three departmental servers from the Ansible Controller.
-2. Ansible connects to Finance, HR and IT through SSH.
-3. Each managed server maintains its own departmental users, groups and directories.
-4. NFS provides authorized read-only access to Finance data for HR and IT, and HR data for IT.
-5. Linux ACL enforces departmental file access.
-6. The IT server applies restricted sudo privileges.
-7. Security verification checks access permissions and administrative restrictions.
+| Department | Finance Data (`/srv/finance`) | HR Data (`/srv/hr`) | IT Data (`/srv/it`) |
+| :--- | :--- | :--- | :--- |
+| **Finance** | **Read / Write** | Denied | Denied |
+| **HR** | **Read Only** (via NFS/ACL) | **Read / Write** | Denied |
+| **IT** | **Read Only** (via NFS/ACL) | **Read Only** (via NFS/ACL) | **Read / Write** |
 
-**Network:** All four virtual machines communicate through VMware NAT (VMnet8). Replace the illustrative IP addresses in the network documentation with actual VM addresses.
+**Architecture Explanation:**
+1. **Control Node:** The Ansible controller centrally manages all three RHEL 9 managed servers through SSH.
+2. **Managed Nodes:** Finance, HR, and IT each have an independent Linux server and department-specific users.
+3. **RBAC:** Department-based groups determine which resources users can access.
+4. **NFS:** Enables controlled read-only sharing of Finance data with HR and IT, and HR data with IT.
+5. **Linux ACL:** Enforces granular permissions for cross-department access.
+6. **Restricted Sudo:** IT users receive only explicitly approved administrative commands.
+7. **Security Verification:** Ansible checks access permissions, sudo restrictions and configuration consistency.
 
-**Note:** This is the proposed architecture. NFS exports, mounts, ACLs and automation must be implemented and tested before describing them as operational.
+> **Note on Implementation:** NFS and ACL permissions must be configured on the actual exported directories and mounted paths. The diagram illustrates the logical security architecture and data access boundaries.
+
+**Network:** All four virtual machines communicate through VMware NAT (`VMnet8`). Replace illustrative IP addresses with actual laboratory VM addresses.
 
 ---
 
